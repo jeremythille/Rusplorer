@@ -12,6 +12,7 @@ impl RusplorerApp {
         filtered_entries: &[FileEntry],
     ) -> bool {
         let ctx = ui.ctx().clone();
+        let palette = theme::palette(ui.visuals().dark_mode);
         let mut entry_right_clicked = false;
             // ── THUMBNAIL GRID ───────────────────────────────────────────────
             const CELL_W: f32 = 128.0;
@@ -89,7 +90,7 @@ impl RusplorerApp {
                                     let bg = if is_drop_target {
                                         egui::Color32::from_rgb(24, 72, 58)
                                     } else if is_selected {
-                                        theme::SELECTED_ROW
+                                        palette.selected_row
                                     } else if resp.hovered() {
                                         egui::Color32::from_white_alpha(18)
                                     } else {
@@ -144,7 +145,7 @@ impl RusplorerApp {
                                         p.text(
                                             thumb_rect.center(), egui::Align2::CENTER_CENTER,
                                             "📁", egui::FontId::proportional(36.0),
-                                            theme::AMBER,
+                                            palette.amber,
                                         );
                                     } else {
                                         p.text(
@@ -160,7 +161,7 @@ impl RusplorerApp {
                                     let label_color = if is_selected {
                                         egui::Color32::WHITE
                                     } else if dark_mode {
-                                        theme::TEXT
+                                        palette.text
                                     } else {
                                         egui::Color32::from_gray(70)
                                     };
@@ -177,10 +178,7 @@ impl RusplorerApp {
                                 if resp.clicked_by(egui::PointerButton::Primary) {
                                     let is_ctrl  = ctx.input(|i| i.modifiers.ctrl);
                                     let is_shift = ctx.input(|i| i.modifiers.shift);
-                                    if entry.is_dir && !is_ctrl && !is_shift {
-                                        self.selected_entries.clear();
-                                        self.activate_path(&full_path, true);
-                                    } else if is_ctrl {
+                                    if is_ctrl {
                                         if !self.selected_entries.remove(&entry.name) {
                                             self.selected_entries.insert(entry.name.clone());
                                         }
@@ -206,8 +204,8 @@ impl RusplorerApp {
                                     }
                                 }
 
-                                if resp.double_clicked() && !entry.is_dir {
-                                    self.activate_path(&full_path, false);
+                                if resp.double_clicked() {
+                                    self.activate_path(&full_path, entry.is_dir);
                                 }
 
                                 // Right-click context menu (skip when right-drag DnD active)

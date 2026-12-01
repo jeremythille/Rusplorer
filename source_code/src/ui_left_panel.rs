@@ -7,19 +7,20 @@ use super::RusplorerApp;
 
 impl RusplorerApp {
     pub(crate) fn render_left_panel(&mut self, ctx: &egui::Context) -> Option<PathBuf> {
+        let palette = theme::palette(ctx.style().visuals.dark_mode);
         let mut nav_from_panel: Option<PathBuf> = None;
         egui::SidePanel::left("left_panel")
             .exact_width(self.left_panel_width)
             .resizable(false)
-            .frame(egui::Frame::none().fill(theme::SURFACE).stroke(egui::Stroke::new(1.0, theme::BORDER)))
+            .frame(egui::Frame::none().fill(palette.surface).stroke(egui::Stroke::new(1.0, palette.border)))
             .show(ctx, |ui| {
                 // ── Favorites ────────────────────────────────────────────
                 ui.horizontal(|ui| {
                     ui.add_space(6.0);
-                    ui.label(egui::RichText::new("★ FAVORITES").small().strong().color(theme::MUTED));
+                    ui.label(egui::RichText::new("★ FAVORITES").small().strong().color(palette.muted));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui
-                            .add(egui::Button::new(egui::RichText::new("+").color(theme::MUTED)).small().frame(false))
+                            .add(egui::Button::new(egui::RichText::new("+").color(palette.muted)).small().frame(false))
                             .on_hover_text("Add current folder to favorites")
                             .clicked()
                         {
@@ -52,8 +53,8 @@ impl RusplorerApp {
                         let is_cur = *fav == self.current_path;
                         let label = egui::RichText::new(format!("📁 {name}"))
                             .small()
-                            .color(if is_cur { egui::Color32::from_rgb(199, 210, 254) } else { theme::TEXT });
-                        let fill = if is_cur { theme::ACCENT_TINT } else { egui::Color32::TRANSPARENT };
+                            .color(palette.text);
+                        let fill = if is_cur { palette.accent_tint } else { egui::Color32::TRANSPARENT };
                         let btn = egui::Button::new(label).fill(fill).frame(false);
                         if ui
                             .add(btn)
@@ -63,7 +64,7 @@ impl RusplorerApp {
                             nav_from_panel = Some(fav.clone());
                         }
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.add(egui::Button::new(egui::RichText::new("×").small().color(theme::DIM)).frame(false)).clicked() {
+                            if ui.add(egui::Button::new(egui::RichText::new("×").small().color(palette.dim)).frame(false)).clicked() {
                                 remove_fav = Some(i);
                             }
                         });
@@ -82,7 +83,7 @@ impl RusplorerApp {
                 // Visual separator between favorites and folder tree
                 ui.add_space(6.0);
                 let (separator_rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 1.0), egui::Sense::hover());
-                ui.painter().rect_filled(separator_rect, 0.0, theme::BORDER);
+                ui.painter().rect_filled(separator_rect, 0.0, palette.border);
                 ui.add_space(6.0);
 
                 // ── Folder tree ──────────────────────────────────────────
@@ -108,7 +109,7 @@ impl RusplorerApp {
                         ui.set_min_width(ui.available_width());
                         ui.set_max_width(ui.available_width());
                         ui.spacing_mut().item_spacing.y = 0.0;
-                        ui.label(egui::RichText::new("DIRECTORY TREE").small().strong().color(theme::MUTED));
+                        ui.label(egui::RichText::new("DIRECTORY TREE").small().strong().color(palette.muted));
                         ui.add_space(3.0);
                         let drives: Vec<PathBuf> = self
                             .available_drives

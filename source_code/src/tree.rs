@@ -4,7 +4,6 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use crate::fs_ops::read_dir_children;
-use crate::theme;
 
 /// Recursively renders one node (folder) in the left-panel directory tree.
 ///
@@ -29,6 +28,7 @@ pub fn render_tree_node(
     tree_dnd_pressed: &mut Option<PathBuf>,
     drive_labels: &std::collections::HashMap<PathBuf, String>,
 ) {
+    let palette = crate::theme::palette(ui.visuals().dark_mode);
     let is_expanded = expanded.contains(path);
     // At depth 0 (drive roots), show "C:  VolumeLabel" if a label is available.
     let display_name = if depth == 0 {
@@ -100,8 +100,8 @@ pub fn render_tree_node(
             let folder_icon = if is_expanded { "📂" } else { "📁" };
             let disclosure = if is_expanded { "▾" } else { "▸" };
             let text_color = if is_current { egui::Color32::from_rgb(199, 210, 254) }
-                else if is_ancestor || is_tree_highlighted { theme::TEXT }
-                else { theme::MUTED };
+                else if is_ancestor || is_tree_highlighted { palette.text }
+                else { palette.muted };
             let text = format!("{disclosure} {folder_icon} {truncated_name}");
             let base_text = egui::RichText::new(text).color(text_color);
             let label_text = if is_ancestor || is_current || is_tree_highlighted {
@@ -115,11 +115,11 @@ pub fn render_tree_node(
                     .frame(false)
             } else if is_tree_highlighted {
                 egui::Button::new(label_text)
-                    .fill(theme::SURFACE_RAISED)
+                    .fill(palette.surface_raised)
                     .frame(false)
             } else if is_current {
                 egui::Button::new(label_text)
-                    .fill(theme::ACCENT_TINT)
+                    .fill(palette.accent_tint)
                     .frame(false)
             } else {
                 egui::Button::new(label_text)

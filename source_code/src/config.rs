@@ -19,6 +19,10 @@ pub(crate) fn default_sort_ascending() -> bool {
     true
 }
 
+pub(crate) fn default_dark_mode() -> bool {
+    true
+}
+
 // ---------------------------------------------------------------------------
 // Config
 // ---------------------------------------------------------------------------
@@ -27,6 +31,8 @@ pub(crate) fn default_sort_ascending() -> bool {
 pub(crate) struct Config {
     pub(crate) last_path: String,
     pub(crate) show_date_columns: HashMap<String, bool>,
+    #[serde(default = "default_dark_mode")]
+    pub(crate) dark_mode: bool,
     #[serde(default)]
     pub(crate) thumb_view: HashMap<String, bool>,
     #[serde(default = "default_sort_column")]
@@ -68,6 +74,7 @@ impl Config {
         Config {
             last_path: "C:\\".to_string(),
             show_date_columns: HashMap::new(),
+            dark_mode: true,
             thumb_view: HashMap::new(),
             sort_column: SortColumn::Name,
             sort_ascending: true,
@@ -83,6 +90,33 @@ impl Config {
         if let Ok(content) = serde_json::to_string_pretty(self) {
             let _ = std::fs::write(Self::path(), content);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Config;
+
+    #[test]
+    fn legacy_config_defaults_to_dark_theme() {
+        let config: Config = serde_json::from_str(
+            r#"{"last_path":"C:\\","show_date_columns":{}}"#,
+        )
+        .unwrap();
+
+        assert!(config.dark_mode);
+    }
+
+    #[test]
+    fn light_theme_preference_round_trips() {
+        let mut config: Config = serde_json::from_str(
+            r#"{"last_path":"C:\\","show_date_columns":{},"dark_mode":false}"#,
+        )
+        .unwrap();
+        let serialized = serde_json::to_string(&config).unwrap();
+        config = serde_json::from_str(&serialized).unwrap();
+
+        assert!(!config.dark_mode);
     }
 }
 

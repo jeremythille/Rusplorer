@@ -13,6 +13,7 @@ impl RusplorerApp {
         filtered_entries: &[FileEntry],
     ) -> (bool, bool) {
         let ctx = ui.ctx().clone();
+        let palette = theme::palette(ui.visuals().dark_mode);
         let mut entry_right_clicked = false;
         let mut sort_changed = false;
         // ── TABLE (list view) ────────────────────────────────────────────────
@@ -330,17 +331,17 @@ impl RusplorerApp {
                                 egui::Button::new(
                                     Self::name_layout_job(&display_name, entry.is_dir, egui::Color32::WHITE, true, dark_mode)
                                 )
-                                .fill(theme::SELECTED_ROW)
+                                .fill(palette.selected_row)
                                 .frame(false)
                             } else if is_selected {
                                 egui::Button::new(
                                     Self::name_layout_job(&display_name, entry.is_dir, egui::Color32::WHITE, false, dark_mode)
                                 )
-                                .fill(theme::SELECTED_ROW)
+                                .fill(palette.selected_row)
                                 .frame(false)
                             } else if is_in_clipboard && entry.is_dir {
                                 egui::Button::new(
-                                    Self::name_layout_job(&display_name, true, theme::TEXT, true, dark_mode)
+                                    Self::name_layout_job(&display_name, true, palette.text, true, dark_mode)
                                 )
                                 .fill(egui::Color32::from_rgb(62, 48, 20))
                                 .frame(false)
@@ -350,14 +351,14 @@ impl RusplorerApp {
                                 )
                                 .frame(false)
                             } else if entry.name.starts_with("[..]") {
-                                egui::Button::new(egui::RichText::new(&display_name).color(theme::MUTED))
+                                egui::Button::new(egui::RichText::new(&display_name).color(palette.muted))
                                     .fill(egui::Color32::TRANSPARENT)
                                     .frame(false)
                             } else if entry.is_dir {
                                 egui::Button::new(
-                                    Self::name_layout_job(&display_name, true, theme::FOLDER_TEXT, false, dark_mode)
+                                    Self::name_layout_job(&display_name, true, palette.folder_text, false, dark_mode)
                                 )
-                                .fill(theme::FOLDER_BACKGROUND)
+                                .fill(palette.folder_background)
                                 .stroke(egui::Stroke::NONE)
                                 .rounding(egui::Rounding::same(3.0))
                             } else if [".sfk", ".sfap0", ".bak"].iter().any(|ext| entry.name.to_ascii_lowercase().ends_with(ext)) {
@@ -522,9 +523,7 @@ impl RusplorerApp {
                                 let is_ctrl = ui.input(|i| i.modifiers.ctrl);
                                 let is_shift = ui.input(|i| i.modifiers.shift);
                                 if entry.name.starts_with("[..]") {
-                                    self.selected_action = Some(FileAction::GoToParent);
-                                } else if entry.is_dir && !is_ctrl && !is_shift {
-                                    self.activate_path(&full_path, true);
+                                    // Parent navigation is activated only by a double-click.
                                 } else if is_shift {
                                     // Range select: from last_clicked_entry to this entry
                                     if let Some(ref anchor) = self.last_clicked_entry {
@@ -601,11 +600,12 @@ impl RusplorerApp {
                                 entry_right_clicked = true;
                             }
 
-                            if response.double_clicked()
-                                && !entry.is_dir
-                                && !entry.name.starts_with("[..]")
-                            {
-                                self.activate_path(&full_path, false);
+                            if response.double_clicked() {
+                                if entry.name.starts_with("[..]") {
+                                    self.selected_action = Some(FileAction::GoToParent);
+                                } else {
+                                    self.activate_path(&full_path, entry.is_dir);
+                                }
                             }
 
                             // Draw size bar at bottom of cell
@@ -626,7 +626,7 @@ impl RusplorerApp {
                                     ui.painter().rect_filled(
                                         bar_rect,
                                         0.0,
-                                        theme::ACCENT,
+                                        palette.accent,
                                     );
                                 }
                             }
@@ -683,7 +683,7 @@ impl RusplorerApp {
                                     ui.with_layout(
                                         egui::Layout::right_to_left(egui::Align::Center),
                                         |ui| {
-                                            let text_color = if is_future { theme::VIOLET } else { theme::TEXT };
+                                            let text_color = if is_future { palette.violet } else { palette.text };
                                             let label = if is_in_clipboard {
                                                 egui::RichText::new(&date_text).color(text_color).italics()
                                             } else {

@@ -252,22 +252,40 @@ impl RusplorerApp {
     }
 
     pub(crate) fn render_update_button(&mut self, ui: &mut egui::Ui) {
-        let label = match self.update_state {
-            UpdateUiState::Available(_) => "● Updates",
-            UpdateUiState::Checking => "Updates...",
-            UpdateUiState::Downloading { .. } => "Downloading...",
-            UpdateUiState::Applying { .. } => "Applying...",
-            UpdateUiState::Error(_) => "⚠ Updates",
-            UpdateUiState::UpToDate { .. } | UpdateUiState::Idle => "Check updates",
-        };
-
-        if ui.add(egui::Button::new(label).fill(theme::ACCENT).stroke(egui::Stroke::NONE)).clicked() {
+        let palette = theme::palette(ui.visuals().dark_mode);
+        if matches!(&self.update_state, UpdateUiState::Available(_))
+            && ui
+                .add(egui::Button::new("Update available").fill(palette.accent).stroke(egui::Stroke::NONE))
+                .clicked()
+        {
             self.open_updates_page();
-            if matches!(
-                self.update_state,
-                UpdateUiState::Idle | UpdateUiState::UpToDate { .. } | UpdateUiState::Error(_)
-            ) {
-                self.start_update_check();
+            self.show_update_confirmation = true;
+        }
+
+        if self.show_update_confirmation {
+            let mut confirm_update = false;
+            let mut cancel_update = false;
+            egui::Window::new("Close all instances?")
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+                .show(ui.ctx(), |ui| {
+                    ui.label("Updating will close every running Rusplorer instance. Continue?");
+                    ui.horizontal(|ui| {
+                        if ui.button("Update and close all").clicked() {
+                            confirm_update = true;
+                        }
+                        if ui.button("Cancel").clicked() {
+                            cancel_update = true;
+                        }
+                    });
+                });
+
+            if cancel_update || confirm_update {
+                self.show_update_confirmation = false;
+            }
+            if confirm_update {
+                self.start_apply_update();
             }
         }
     }
@@ -329,7 +347,7 @@ impl RusplorerApp {
                     .button(format!("Update now -> {}", release.version_display))
                     .clicked()
                 {
-                    self.start_apply_update();
+                    self.show_update_confirmation = true;
                 }
                 ui.hyperlink_to("Release notes", &release.html_url);
             }
@@ -649,9 +667,21 @@ fn format_github_datetime(raw: &str) -> String {
 }
 
 fn spawn_update_script(script_path: &Path) -> Result<(), String> {
-    std::process::Command::new("cmd")
+    use std::process::Stdio;
+
+    let mut command = std::process::Command::new("cmd");
+    command
         .arg("/C")
         .arg(script_path)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(winapi::um::winbase::CREATE_NO_WINDOW);
+    }
+    command
         .spawn()
         .map_err(|e| format!("spawn failed: {e}"))?;
     Ok(())
@@ -660,9 +690,13 @@ fn spawn_update_script(script_path: &Path) -> Result<(), String> {
 fn write_update_script(script_path: &Path, target_exe: &Path, staged_exe: &Path) -> Result<(), String> {
     let target = target_exe.to_string_lossy();
     let staged = staged_exe.to_string_lossy();
+    let target_name = target_exe
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or_else(|| "failed to resolve executable name".to_string())?;
 
     let script = format!(
-        "@echo off\r\nsetlocal\r\nset \"TARGET={target}\"\r\nset \"STAGED={staged}\"\r\n\r\nif not exist \"%STAGED%\" goto :fail\r\n\r\nrem Wait until TARGET is no longer locked (all running instances exited).\r\nfor /L %%I in (1,1,180) do (\r\n  powershell -NoProfile -Command \"try {{ $fs=[System.IO.File]::Open($env:TARGET,'Open','ReadWrite','None'); $fs.Close(); exit 0 }} catch {{ exit 1 }}\" >nul 2>nul\r\n  if errorlevel 1 (\r\n    timeout /t 1 /nobreak >nul\r\n  ) else (\r\n    goto :replace\r\n  )\r\n)\r\n\r\ngoto :fail\r\n\r\n:replace\r\ndel /F /Q \"%TARGET%\" >nul 2>nul\r\ncopy /Y \"%STAGED%\" \"%TARGET%\" >nul\r\nif errorlevel 1 goto :fail\r\n\r\nstart \"\" \"%TARGET%\"\r\ndel /F /Q \"%STAGED%\" >nul 2>nul\r\ndel /F /Q \"%~f0\" >nul 2>nul\r\nexit /b 0\r\n\r\n:fail\r\nrem Best-effort rollback: if original executable still exists, start it.\r\nif exist \"%TARGET%\" start \"\" \"%TARGET%\"\r\nexit /b 1\r\n"
+        "@echo off\r\nsetlocal\r\nset \"TARGET={target}\"\r\nset \"TARGET_NAME={target_name}\"\r\nset \"STAGED={staged}\"\r\n\r\nif not exist \"%STAGED%\" goto :fail\r\n\r\nrem The user confirmed closing all running Rusplorer instances.\r\ntaskkill /F /IM \"%TARGET_NAME%\" >nul 2>nul\r\n\r\nrem Wait until TARGET is no longer locked before replacing it.\r\nfor /L %%I in (1,1,180) do (\r\n  powershell -NoProfile -Command \"try {{ $fs=[System.IO.File]::Open($env:TARGET,'Open','ReadWrite','None'); $fs.Close(); exit 0 }} catch {{ exit 1 }}\" >nul 2>nul\r\n  if errorlevel 1 (\r\n    timeout /t 1 /nobreak >nul\r\n  ) else (\r\n    goto :replace\r\n  )\r\n)\r\n\r\ngoto :fail\r\n\r\n:replace\r\ndel /F /Q \"%TARGET%\" >nul 2>nul\r\ncopy /Y \"%STAGED%\" \"%TARGET%\" >nul\r\nif errorlevel 1 goto :fail\r\n\r\nstart \"\" \"%TARGET%\"\r\ndel /F /Q \"%STAGED%\" >nul 2>nul\r\ndel /F /Q \"%~f0\" >nul 2>nul\r\nexit /b 0\r\n\r\n:fail\r\nrem Best-effort rollback: if original executable still exists, start it.\r\nif exist \"%TARGET%\" start \"\" \"%TARGET%\"\r\nexit /b 1\r\n"
     );
 
     std::fs::write(script_path, script).map_err(|e| format!("failed to write helper script: {e}"))

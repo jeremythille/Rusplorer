@@ -165,7 +165,7 @@ impl RusplorerApp {
     }
 
     pub(crate) fn render_dialogs(&mut self, ctx: &egui::Context) {
-
+        let palette = crate::theme::palette(ctx.style().visuals.dark_mode);
         // Drop menu context window
         if self.show_drop_menu && !self.dragged_files.is_empty() {
             let old_resp = egui::Window::new("drop_copy_move_menu")
@@ -390,8 +390,8 @@ impl RusplorerApp {
                     .interactable(true)
                     .show(ctx, |ui| {
                         egui::Frame {
-                            fill: crate::theme::SURFACE_RAISED,
-                            stroke: egui::Stroke::new(1.0, crate::theme::BORDER_HOVER),
+                            fill: palette.surface_raised,
+                            stroke: egui::Stroke::new(1.0, palette.border_hover),
                             inner_margin: egui::Margin::same(4.0),
                             rounding: egui::Rounding::same(4.0),
                             ..Default::default()
@@ -730,8 +730,8 @@ impl RusplorerApp {
                 .interactable(true)
                 .show(ctx, |ui| {
                     egui::Frame {
-                        fill: crate::theme::SURFACE_RAISED,
-                        stroke: egui::Stroke::new(1.0, crate::theme::BORDER_HOVER),
+                        fill: palette.surface_raised,
+                        stroke: egui::Stroke::new(1.0, palette.border_hover),
                         inner_margin: egui::Margin::same(4.0),
                         rounding: egui::Rounding::same(4.0),
                         ..Default::default()

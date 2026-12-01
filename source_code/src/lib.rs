@@ -55,6 +55,121 @@ fn read_clipboard_image() -> Option<image::RgbaImage> {
     image::RgbaImage::from_raw(width, height, clipboard_image.bytes.into_owned())
 }
 
+fn should_start_rubber_band(
+    any_button_hovered: bool,
+    press_on_filter_result: bool,
+    file_drag_pending: bool,
+) -> bool {
+    !file_drag_pending && (!any_button_hovered || press_on_filter_result)
+}
+
+fn matching_entry_names(contents: &[FileEntry], filter: &str) -> HashSet<String> {
+    let filter = filter.to_lowercase();
+    contents
+        .iter()
+        .filter(|entry| {
+            !entry.name.starts_with("[..]")
+                && (filter.is_empty() || entry.name.to_lowercase().contains(&filter))
+        })
+        .map(|entry| entry.name.clone())
+        .collect()
+}
+
+fn apply_app_theme(ctx: &egui::Context, dark_mode: bool) {
+    let palette = theme::palette(dark_mode);
+    let mut style = (*ctx.style()).clone();
+    let mut visuals = if dark_mode {
+        egui::Visuals::dark()
+    } else {
+        egui::Visuals::light()
+    };
+    visuals.override_text_color = Some(palette.text);
+    visuals.window_fill = palette.surface;
+    visuals.panel_fill = palette.background;
+    visuals.extreme_bg_color = palette.background;
+    visuals.faint_bg_color = palette.surface_raised;
+    visuals.code_bg_color = palette.surface_raised;
+    visuals.hyperlink_color = palette.cyan;
+    visuals.warn_fg_color = palette.amber;
+    visuals.error_fg_color = palette.red;
+    visuals.selection.bg_fill = palette.accent_tint;
+    visuals.selection.stroke = egui::Stroke::new(1.0, palette.accent);
+    visuals.window_stroke = egui::Stroke::new(1.0, palette.border);
+    visuals.widgets.noninteractive.bg_fill = palette.background;
+    visuals.widgets.inactive.bg_fill = palette.surface;
+    visuals.widgets.inactive.weak_bg_fill = palette.surface;
+    visuals.widgets.hovered.bg_fill = palette.surface_raised;
+    visuals.widgets.hovered.weak_bg_fill = palette.surface_raised;
+    visuals.widgets.active.bg_fill = palette.accent;
+    visuals.widgets.open.bg_fill = palette.surface_raised;
+    visuals.widgets.inactive.bg_stroke = egui::Stroke::new(1.0, palette.border);
+    visuals.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, palette.border_hover);
+    visuals.widgets.active.bg_stroke = egui::Stroke::new(1.0, palette.accent);
+    visuals.widgets.open.bg_stroke = egui::Stroke::new(1.0, palette.border_hover);
+    visuals.widgets.noninteractive.bg_stroke = egui::Stroke::NONE;
+    visuals.widgets.inactive.rounding = egui::Rounding::same(4.0);
+    visuals.widgets.hovered.rounding = egui::Rounding::same(4.0);
+    visuals.widgets.active.rounding = egui::Rounding::same(4.0);
+    visuals.widgets.open.rounding = egui::Rounding::same(4.0);
+    style.visuals = visuals;
+
+    for (_, font_id) in &mut style.text_styles {
+        font_id.size = 11.0;
+    }
+    style.spacing.button_padding = egui::vec2(6.0, 3.0);
+    style.spacing.item_spacing = egui::vec2(6.0, 4.0);
+    style.spacing.interact_size = egui::vec2(20.0, 18.0);
+    ctx.set_style(style);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{matching_entry_names, should_start_rubber_band};
+    use crate::types::FileEntry;
+
+    #[test]
+    fn filtered_file_drag_does_not_start_rubber_band_selection() {
+        assert!(!should_start_rubber_band(true, true, true));
+    }
+
+    #[test]
+    fn select_all_with_filter_includes_only_matching_entries() {
+        let contents = vec![
+            FileEntry {
+                name: "thumbnail.png".into(),
+                is_dir: false,
+                size: 0,
+                modified: None,
+            },
+            FileEntry {
+                name: "Thumbnail backup.jpg".into(),
+                is_dir: false,
+                size: 0,
+                modified: None,
+            },
+            FileEntry {
+                name: "document.pdf".into(),
+                is_dir: false,
+                size: 0,
+                modified: None,
+            },
+            FileEntry {
+                name: "[..]".into(),
+                is_dir: true,
+                size: 0,
+                modified: None,
+            },
+        ];
+
+        assert_eq!(
+            matching_entry_names(&contents, "thumbnail"),
+            ["thumbnail.png".to_string(), "Thumbnail backup.jpg".to_string()]
+                .into_iter()
+                .collect()
+        );
+    }
+}
+
 pub fn run_app() -> Result<(), eframe::Error> {
     // Initialise OLE on the main thread so DoDragDrop works
     #[cfg(windows)]
@@ -195,46 +310,9 @@ fn launch(
 
             cc.egui_ctx.set_fonts(fonts);
 
-            let mut style = (*cc.egui_ctx.style()).clone();
-            let mut visuals = egui::Visuals::dark();
-            visuals.override_text_color = Some(theme::TEXT);
-            visuals.window_fill = theme::SURFACE;
-            visuals.panel_fill = theme::BACKGROUND;
-            visuals.extreme_bg_color = theme::BACKGROUND;
-            visuals.faint_bg_color = theme::SURFACE_RAISED;
-            visuals.code_bg_color = theme::SURFACE_RAISED;
-            visuals.hyperlink_color = theme::CYAN;
-            visuals.warn_fg_color = theme::AMBER;
-            visuals.error_fg_color = theme::RED;
-            visuals.selection.bg_fill = theme::ACCENT_TINT;
-            visuals.selection.stroke = egui::Stroke::new(1.0, theme::ACCENT);
-            visuals.window_stroke = egui::Stroke::new(1.0, theme::BORDER);
-            visuals.widgets.noninteractive.bg_fill = theme::BACKGROUND;
-            visuals.widgets.inactive.bg_fill = theme::SURFACE;
-            visuals.widgets.inactive.weak_bg_fill = theme::SURFACE;
-            visuals.widgets.hovered.bg_fill = theme::SURFACE_RAISED;
-            visuals.widgets.hovered.weak_bg_fill = theme::SURFACE_RAISED;
-            visuals.widgets.active.bg_fill = theme::ACCENT;
-            visuals.widgets.open.bg_fill = theme::SURFACE_RAISED;
-            visuals.widgets.inactive.bg_stroke = egui::Stroke::new(1.0, theme::BORDER);
-            visuals.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, theme::BORDER_HOVER);
-            visuals.widgets.active.bg_stroke = egui::Stroke::new(1.0, theme::ACCENT);
-            visuals.widgets.open.bg_stroke = egui::Stroke::new(1.0, theme::BORDER_HOVER);
-            visuals.widgets.noninteractive.bg_stroke = egui::Stroke::NONE;
-            visuals.widgets.inactive.rounding = egui::Rounding::same(4.0);
-            visuals.widgets.hovered.rounding = egui::Rounding::same(4.0);
-            visuals.widgets.active.rounding = egui::Rounding::same(4.0);
-            visuals.widgets.open.rounding = egui::Rounding::same(4.0);
-            style.visuals = visuals;
-
-            for (_, font_id) in &mut style.text_styles {
-                font_id.size = 11.0;
-            }
-            style.spacing.button_padding = egui::vec2(6.0, 3.0);
-            style.spacing.item_spacing = egui::vec2(6.0, 4.0);
-            style.spacing.interact_size = egui::vec2(20.0, 18.0);
-            cc.egui_ctx.set_style(style);
-            Box::new(RusplorerApp::new(session))
+            let app = RusplorerApp::new(session);
+            apply_app_theme(&cc.egui_ctx, app.dark_mode);
+            Box::new(app)
         }),
     )
 }
@@ -333,6 +411,7 @@ struct RusplorerApp {
     #[allow(dead_code)]
     drop_menu_position: egui::Pos2,
     config: Config,
+    dark_mode: bool,
     max_file_size: u64,
     is_focused: bool,
     filter: String,
@@ -560,6 +639,7 @@ struct RusplorerApp {
     update_check_receiver: Option<std::sync::mpsc::Receiver<updater::UpdateCheckEvent>>,
     update_apply_receiver: Option<std::sync::mpsc::Receiver<updater::UpdateApplyEvent>>,
     update_last_check: std::time::Instant,
+    show_update_confirmation: bool,
 }
 
 impl Default for RusplorerApp {
@@ -594,6 +674,7 @@ impl RusplorerApp {
     fn new(session: Option<SessionData>) -> Self {
         let available_drives = Self::list_drives();
         let config = Config::load();
+        let dark_mode = config.dark_mode;
         let start_path = PathBuf::from(&config.last_path);
         let current_path = if start_path.exists() {
             start_path
@@ -641,6 +722,7 @@ impl RusplorerApp {
             show_drop_menu: false,
             drop_menu_position: egui::Pos2::ZERO,
             config,
+            dark_mode,
             max_file_size: 0,
             is_focused: true,
             filter: String::new(),
@@ -798,6 +880,7 @@ impl RusplorerApp {
             update_last_check: std::time::Instant::now()
                 .checked_sub(std::time::Duration::from_secs(3600))
                 .unwrap_or_else(std::time::Instant::now),
+            show_update_confirmation: false,
         };
 
         // Initialise tabs ï¿½ from session if provided, then config, then single default
@@ -1178,10 +1261,7 @@ impl RusplorerApp {
                     let is_shift = ui.input(|i| i.modifiers.shift);
                     self.deep_filter_selected.clear();
                     self.deep_filter_last_clicked = None;
-                    if entry.is_dir && !is_ctrl && !is_shift {
-                        self.selected_entries.clear();
-                        self.activate_path(&self.current_path.join(&entry.name), true);
-                    } else if is_shift {
+                    if is_shift {
                         if let Some(ref anchor) = self.last_clicked_entry {
                             let anchor_idx =
                                 this_folder_entries.iter().position(|e| e.name == *anchor);
@@ -1245,9 +1325,9 @@ impl RusplorerApp {
                     entry_right_clicked = true;
                 }
 
-                if resp.double_clicked() && !entry.is_dir {
+                if resp.double_clicked() {
                     let full_path = self.current_path.join(&entry.name);
-                    self.activate_path(&full_path, false);
+                    self.activate_path(&full_path, entry.is_dir);
                 }
             }
         }
@@ -1291,10 +1371,7 @@ impl RusplorerApp {
                         let is_ctrl = ui.input(|i| i.modifiers.ctrl);
                         let is_shift = ui.input(|i| i.modifiers.shift);
                         self.selected_entries.clear();
-                        if item.is_dir && !is_ctrl && !is_shift {
-                            self.deep_filter_selected.clear();
-                            activated_item = Some((item.full_path.clone(), true));
-                        } else if is_shift {
+                        if is_shift {
                             let ordered_paths: Vec<PathBuf> = sections
                                 .iter()
                                 .filter_map(|section| self.deep_filter_sections.get(section))
@@ -1366,7 +1443,7 @@ impl RusplorerApp {
                         self.show_bg_context_menu = false;
                         entry_right_clicked = true;
                     }
-                    if resp.double_clicked() && !item.is_dir {
+                    if resp.double_clicked() {
                         activated_item = Some((item.full_path.clone(), item.is_dir));
                     }
                 }
@@ -1477,6 +1554,10 @@ impl eframe::App for RusplorerApp {
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if ctx.style().visuals.dark_mode != self.dark_mode {
+            apply_app_theme(ctx, self.dark_mode);
+        }
+        let palette = theme::palette(self.dark_mode);
         self.poll_update_tasks(ctx);
         let elapsed = std::time::Instant::now().saturating_duration_since(self.update_last_check);
         if self.update_check_receiver.is_none()
@@ -2093,12 +2174,8 @@ impl eframe::App for RusplorerApp {
 
         // Handle Ctrl+A to select all
         if !any_modal_open && ctx.input(|i| i.key_pressed(egui::Key::A) && i.modifiers.ctrl) {
-            self.selected_entries.clear();
-            for entry in &self.contents {
-                if !entry.name.starts_with("[..]") {
-                    self.selected_entries.insert(entry.name.clone());
-                }
-            }
+            self.selected_entries = matching_entry_names(&self.contents, &self.filter);
+            self.deep_filter_selected.clear();
         }
 
         // Handle F5 to refresh the file list and the tree for the current folder
@@ -3020,13 +3097,13 @@ impl eframe::App for RusplorerApp {
                             && self.dnd_tab_hover.map(|(idx, _)| idx == i).unwrap_or(false);
 
                         let fill = if is_being_dragged {
-                            theme::ACCENT_TINT
+                            palette.accent_tint
                         } else if is_dnd_hover {
                             egui::Color32::from_rgb(24, 72, 58)
                         } else if is_active {
-                            theme::SURFACE
+                            palette.surface
                         } else {
-                            theme::BACKGROUND
+                            palette.background
                         };
 
                         let frame = egui::Frame::none()
@@ -3039,9 +3116,9 @@ impl eframe::App for RusplorerApp {
                             ui.horizontal(|ui| {
                                 ui.spacing_mut().item_spacing.x = 4.0;
                                 let text_color = if is_active {
-                                    theme::TEXT
+                                    palette.text
                                 } else {
-                                    theme::MUTED
+                                    palette.muted
                                 };
                                 ui.add(
                                     egui::Label::new(
@@ -3189,16 +3266,16 @@ impl eframe::App for RusplorerApp {
                 // Save button OUTSIDE the scroll area (pinned at end)
                 ui.add_space(4.0);
                 if ui.add(
-                    egui::Button::new(egui::RichText::new("+").color(theme::TEXT))
-                        .fill(theme::SURFACE_RAISED)
-                        .stroke(egui::Stroke::new(1.0, theme::BORDER)),
+                    egui::Button::new(egui::RichText::new("+").color(palette.text))
+                        .fill(palette.surface_raised)
+                        .stroke(egui::Stroke::new(1.0, palette.border)),
                 ).on_hover_text("New tab").clicked() {
                     open_new_tab = true;
                 }
                 if ui
                     .add(egui::Button::new(egui::RichText::new("💾").small())
-                        .fill(theme::SURFACE_RAISED)
-                        .stroke(egui::Stroke::new(1.0, theme::BORDER)))
+                        .fill(palette.surface_raised)
+                        .stroke(egui::Stroke::new(1.0, palette.border)))
                     .on_hover_text("Save session")
                     .clicked()
                 {
@@ -3360,7 +3437,7 @@ impl eframe::App for RusplorerApp {
             ui.horizontal(|ui| {
                 // "Drives" toggle button
                 let drives_btn_label = if self.show_drives_page { "▣ Drives ▲" } else { "▣ Drives ▼" };
-                if ui.add(egui::Button::new(egui::RichText::new(drives_btn_label).color(theme::MUTED))
+                if ui.add(egui::Button::new(egui::RichText::new(drives_btn_label).color(palette.muted))
                     .frame(false)).clicked() {
                     self.show_drives_page = !self.show_drives_page;
                     if self.show_drives_page {
@@ -3385,28 +3462,28 @@ impl eframe::App for RusplorerApp {
                     if ui.is_rect_visible(rect) {
                         let painter = ui.painter();
                         let bg = if is_current {
-                            theme::ACCENT_TINT
+                            palette.accent_tint
                         } else if resp.hovered() {
-                            theme::SURFACE_RAISED
+                            palette.surface_raised
                         } else {
-                            theme::SURFACE
+                            palette.surface
                         };
                         painter.rect_filled(rect, 4.0, bg);
-                        let outline = if is_current { theme::ACCENT } else { border_color.gamma_multiply(0.65) };
+                        let outline = if is_current { palette.accent } else { border_color.gamma_multiply(0.65) };
                         if outline != egui::Color32::TRANSPARENT {
                             painter.rect_stroke(rect, 4.0, egui::Stroke::new(1.0, outline));
                         }
-                        let text_color = if is_current { egui::Color32::from_rgb(199, 210, 254) } else { theme::TEXT };
+                        let text_color = palette.text;
                         painter.text(rect.center(), egui::Align2::CENTER_CENTER, &drive_display, font_id, text_color);
                     }
                     if resp.clicked() {
                         selected_drive = Some(PathBuf::from(drive));
                     }
                 }
-                ui.label(egui::RichText::new("⌕").color(theme::MUTED));
+                ui.label(egui::RichText::new("⌕").color(palette.muted));
                 let filter_alloc = ui.allocate_ui(egui::vec2(132.0, 22.0), |ui| {
                     if !self.filter.is_empty() {
-                        ui.visuals_mut().override_text_color = Some(theme::CYAN);
+                        ui.visuals_mut().override_text_color = Some(palette.cyan);
                     }
                     ui.add(egui::TextEdit::singleline(&mut self.filter)
                         .hint_text("Filter items...")
@@ -3416,7 +3493,7 @@ impl eframe::App for RusplorerApp {
                 // Little × button to clear the filter
                 if !self.filter.is_empty() {
                     let x_btn = ui.add(egui::Button::new(
-                        egui::RichText::new("×").size(11.0).color(theme::RED)
+                        egui::RichText::new("×").size(11.0).color(palette.red)
                     ).frame(false));
                     if x_btn.clicked() {
                         self.filter.clear();
@@ -3436,6 +3513,23 @@ impl eframe::App for RusplorerApp {
                     self.config.thumb_view = self.thumb_view.iter()
                         .map(|(k, v)| (k.to_string_lossy().to_string(), *v))
                         .collect();
+                    self.config.save();
+                }
+
+                let theme_button = ui.add_sized(
+                    ui.spacing().interact_size,
+                    egui::Button::new(if self.dark_mode { "☀" } else { "☾" }),
+                );
+                if theme_button
+                    .on_hover_text(if self.dark_mode {
+                        "Switch to light theme"
+                    } else {
+                        "Switch to dark theme"
+                    })
+                    .clicked()
+                {
+                    self.dark_mode = !self.dark_mode;
+                    self.config.dark_mode = self.dark_mode;
                     self.config.save();
                 }
 
@@ -3592,20 +3686,20 @@ impl eframe::App for RusplorerApp {
                     let is_last = i == breadcrumbs.len() - 1;
 
                     if i > 0 {
-                        ui.label(egui::RichText::new("/").color(theme::DIM));
+                        ui.label(egui::RichText::new("/").color(palette.dim));
                     }
 
                     if is_last {
                         egui::Frame::none()
-                            .fill(theme::ACCENT_TINT)
-                            .stroke(egui::Stroke::new(1.0, theme::ACCENT))
+                            .fill(palette.accent_tint)
+                            .stroke(egui::Stroke::new(1.0, palette.accent))
                             .rounding(egui::Rounding::same(4.0))
                             .inner_margin(egui::Margin::symmetric(7.0, 2.0))
                             .show(ui, |ui| {
                                 ui.add(egui::Label::new(
                                     egui::RichText::new(name)
                                         .strong()
-                                        .color(egui::Color32::from_rgb(199, 210, 254)),
+                                        .color(palette.text),
                                 ).wrap(false));
                             });
                     } else {
@@ -3615,14 +3709,14 @@ impl eframe::App for RusplorerApp {
                         let fill = if is_bc_drop {
                             egui::Color32::from_rgb(24, 72, 58)
                         } else {
-                            theme::SURFACE
+                            palette.surface
                         };
-                        let text_color = if is_bc_drop { theme::GREEN } else { theme::MUTED };
+                        let text_color = if is_bc_drop { palette.green } else { palette.muted };
                         let button = egui::Button::new(
                             egui::RichText::new(name).color(text_color),
                         )
                         .fill(fill)
-                        .stroke(egui::Stroke::new(1.0, if is_bc_drop { theme::GREEN } else { theme::BORDER }))
+                        .stroke(egui::Stroke::new(1.0, if is_bc_drop { palette.green } else { palette.border }))
                         .wrap(false)
                         .frame(true);
                         let resp = ui.add(button);
@@ -3642,8 +3736,8 @@ impl eframe::App for RusplorerApp {
                 }
 
                 // Bookmark current path
-                if ui.add(egui::Button::new(egui::RichText::new("★").color(theme::AMBER))
-                    .fill(theme::SURFACE).stroke(egui::Stroke::new(1.0, theme::BORDER)))
+                if ui.add(egui::Button::new(egui::RichText::new("★").color(palette.amber))
+                    .fill(palette.surface).stroke(egui::Stroke::new(1.0, palette.border)))
                     .on_hover_text("Add current folder to favorites").clicked()
                     && !self.favorites.contains(&self.current_path)
                 {
@@ -3841,19 +3935,27 @@ impl eframe::App for RusplorerApp {
                 ctx.input(|i| {
                 if let Some(pointer_pos) = i.pointer.hover_pos() {
                     let in_tab_bar = self.tab_bar_rect.contains(pointer_pos);
-                    let press_on_deep_filter_result = !self.filter.is_empty()
-                        && self
-                            .deep_filter_entry_rects
+                    let press_on_filter_result = !self.filter.is_empty()
+                        && (self
+                            .entry_rects
                             .values()
-                            .any(|rect| rect.contains(pointer_pos));
+                            .any(|rect| rect.contains(pointer_pos))
+                            || self
+                                .deep_filter_entry_rects
+                                .values()
+                                .any(|rect| rect.contains(pointer_pos)));
                     if i.pointer.primary_pressed()
-                        && (!self.any_button_hovered || press_on_deep_filter_result)
+                        && should_start_rubber_band(
+                                self.any_button_hovered,
+                                press_on_filter_result,
+                                self.dnd_drag_entry.is_some(),
+                        )
                         && !in_tab_bar
-                        && (!pointer_in_use || press_on_deep_filter_result)
+                        && (!pointer_in_use || press_on_filter_result)
                         && !self.filter_edit_rect.contains(pointer_pos)
                         && pointer_pos.x > self.left_panel_width + 2.0  // don't start rubber-band in the tree panel
                     {
-                        self.is_dragging_selection = !press_on_deep_filter_result;
+                        self.is_dragging_selection = !press_on_filter_result;
                         self.selection_drag_start = Some(pointer_pos);
                         self.selection_drag_current = Some(pointer_pos);
                         self.selection_before_drag = self.selected_entries.clone();
@@ -3908,10 +4010,20 @@ impl eframe::App for RusplorerApp {
                             }
                         }
                     }
+
                 }
                 if !i.pointer.primary_down()
                     && (self.is_dragging_selection || self.selection_drag_start.is_some())
                 {
+                    if self.is_dragging_selection && self.deep_filter_selected.is_empty() {
+                        self.last_clicked_entry = filtered_entries
+                            .iter()
+                            .find(|entry| {
+                                !entry.name.starts_with("[..]")
+                                    && self.selected_entries.contains(&entry.name)
+                            })
+                            .map(|entry| entry.name.clone());
+                    }
                     self.is_dragging_selection = false;
                     self.selection_drag_start = None;
                     self.selection_drag_current = None;
@@ -3956,7 +4068,7 @@ impl eframe::App for RusplorerApp {
                     .rect_stroke(
                         sel_rect,
                         0.0,
-                        egui::Stroke::new(2.0, theme::ACCENT),
+                        egui::Stroke::new(2.0, palette.accent),
                     );
                     ctx.layer_painter(egui::LayerId::new(
                         egui::Order::Foreground,
@@ -4209,7 +4321,7 @@ impl eframe::App for RusplorerApp {
                     painter.rect_stroke(
                         text_rect,
                         4.0,
-                        egui::Stroke::new(1.0, theme::ACCENT),
+                        egui::Stroke::new(1.0, palette.accent),
                     );
                     painter.galley(
                         text_rect.min + egui::vec2(6.0, 3.0),
