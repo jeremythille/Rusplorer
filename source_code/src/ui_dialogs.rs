@@ -11,6 +11,62 @@ use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::channel;
 
+/// Returns true if any of the given paths is, or contains, a folder named "node_modules"
+/// below the top level (the top-level items themselves are not considered).
+fn contains_node_modules(paths: &[PathBuf]) -> bool {
+    fn scan(dir: &Path) -> bool {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return false;
+        };
+        for entry in entries.flatten() {
+            let Ok(file_type) = entry.file_type() else {
+                continue;
+            };
+            if !file_type.is_dir() {
+                continue;
+            }
+            if entry.file_name().eq_ignore_ascii_case("node_modules") {
+                return true;
+            }
+            if scan(&entry.path()) {
+                return true;
+            }
+        }
+        false
+    }
+    paths.iter().any(|p| p.is_dir() && scan(p))
+}
+
+/// Starts 7-Zip to create an archive, excluding every "node_modules" folder.
+/// When one is present, the console window prints "Skipping node_modules" in yellow first.
+fn spawn_7z_archive(
+    format_flag: &str,
+    level_flag: &str,
+    archive: &str,
+    files: &[PathBuf],
+) -> std::io::Result<std::process::Child> {
+    use std::os::windows::process::CommandExt;
+
+    let default_exe = "C:\\Program Files\\7-Zip\\7z.exe";
+    let exe = if Path::new(default_exe).exists() { default_exe } else { "7z.exe" };
+
+    let mut line = String::from("/D /C \"");
+    if contains_node_modules(files) {
+        // ANSI yellow; cmd's console honours escape sequences on Windows 10+.
+        line.push_str("echo \x1b[93mSkipping node_modules\x1b[0m& ");
+    }
+    line.push_str(&format!(
+        "\"{}\" a {} {} \"{}\"",
+        exe, format_flag, level_flag, archive
+    ));
+    for f in files {
+        line.push_str(&format!(" \"{}\"", f.to_string_lossy()));
+    }
+    line.push_str(" -xr!node_modules\"");
+
+    std::process::Command::new("cmd").raw_arg(line).spawn()
+}
+
 fn extract_archive_with_7zip(archive_path: &Path, destination: &Path) -> Result<(), String> {
     let archive = archive_path.to_string_lossy();
     let destination = destination.to_string_lossy();
@@ -868,25 +924,12 @@ impl RusplorerApp {
                             let level_flag = level_flag.to_string();
 
                             std::thread::spawn(move || {
-                                let mut cmd =
-                                    std::process::Command::new("C:\\Program Files\\7-Zip\\7z.exe");
-                                cmd.args(&["a", &format_flag, &level_flag, &archive_str_clone]);
-                                for f in &files_clone {
-                                    cmd.arg(f);
-                                }
-                                let result = cmd.spawn().or_else(|_| {
-                                    let mut cmd2 = std::process::Command::new("7z.exe");
-                                    cmd2.args(&[
-                                        "a",
-                                        &format_flag,
-                                        &level_flag,
-                                        &archive_str_clone,
-                                    ]);
-                                    for f in &files_clone {
-                                        cmd2.arg(f);
-                                    }
-                                    cmd2.spawn()
-                                });
+                                let result = spawn_7z_archive(
+                                    &format_flag,
+                                    &level_flag,
+                                    &archive_str_clone,
+                                    &files_clone,
+                                );
                                 if let Ok(mut child) = result {
                                     let _ = child.wait();
                                 }
